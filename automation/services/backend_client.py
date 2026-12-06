@@ -1,25 +1,16 @@
 
 import logging
-import os
 import time
-from pathlib import Path
 from typing import Any
 
 import httpx
-from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-ENV_PATH = BASE_DIR / ".env"
-load_dotenv(ENV_PATH)
+try:
+    from config import API_URL, INGEST_API_KEY
+except ImportError:
+    from automation.config import API_URL, INGEST_API_KEY
 
 logger = logging.getLogger(__name__)
-
-API_URL = os.getenv(
-    "API_URL",
-    "http://127.0.0.1:8000"
-).rstrip("/")
-
-INGEST_API_KEY = os.getenv("INGEST_API_KEY", "").strip()
 
 BATCH_SIZE = 500
 MAX_RETRIES = 3
@@ -52,6 +43,7 @@ def _send_batch(
     url = f"{API_URL}{endpoint}"
     headers = _headers()
 
+    last_error = ""
     for attempt in range(1, MAX_RETRIES + 1):
 
         try:
@@ -86,6 +78,7 @@ def _send_batch(
                     f"{response.status_code}: {response.text[:1000]}"
                 )
 
+            last_error = f"HTTP {response.status_code}: {response.text[:200]}"
             logger.warning(
                 "Temporary HTTP error %s from %s",
                 response.status_code,
@@ -93,6 +86,7 @@ def _send_batch(
             )
 
         except httpx.RequestError as error:
+            last_error = f"Connection error: {error}"
             logger.warning(
                 "Connection error while calling %s: %s",
                 endpoint,
@@ -104,8 +98,9 @@ def _send_batch(
             logger.info("Retrying in %s seconds", delay)
             time.sleep(delay)
 
+    error_suffix = f" (Last error: {last_error})" if last_error else ""
     raise BackendClientError(
-        f"Failed to send batch to {endpoint} after {MAX_RETRIES} attempts."
+        f"Failed to send batch to {endpoint} after {MAX_RETRIES} attempts{error_suffix}."
     )
 
 
@@ -125,9 +120,13 @@ def _send_in_batches(
         logger.info("No records available for %s", endpoint)
         return totals
 
+    total_batches = (len(records) + BATCH_SIZE - 1) // BATCH_SIZE
     for start in range(0, len(records), BATCH_SIZE):
 
         batch = records[start:start + BATCH_SIZE]
+        batch_num = (start // BATCH_SIZE) + 1
+        if total_batches > 1:
+            print(f"   [Batch {batch_num}/{total_batches}] Sending {len(batch)} items to {endpoint}...")
 
         result = _send_batch(
             endpoint,

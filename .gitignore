@@ -261,3 +261,9 @@ automation/.venv/
 
 # Logs
 automation/logs/*.log
+
+# Temporary scheduler lock files
+automation/logs/*.lock
+
+# Local automation data backups
+automation/backups/

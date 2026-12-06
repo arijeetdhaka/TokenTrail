@@ -1,6 +1,7 @@
 
 import json
 import logging
+import sys
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -41,9 +42,12 @@ LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 logging.basicConfig(
-    filename=LOG_DIR / "automation.log",
     level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    handlers=[
+        logging.FileHandler(LOG_DIR / "automation.log", encoding="utf-8"),
+        logging.StreamHandler(sys.stdout),
+    ]
 )
 
 logger = logging.getLogger(__name__)
@@ -140,6 +144,7 @@ def run_rss_collection():
     ]
 
     all_news = []
+    failed_sources = 0
 
     for source in rss_sources:
 
@@ -155,6 +160,7 @@ def run_rss_collection():
             all_news.extend(news)
 
         except Exception:
+            failed_sources += 1
             logger.exception(
                 "RSS collection failed for %s",
                 source["name"]
@@ -193,19 +199,35 @@ def run_rss_collection():
         )
     ]
 
+    print(f"\n[RSS UPLOAD] Starting upload of {len(valid_articles)} articles to backend...")
+    upload_ok = False
     try:
         result = send_articles(valid_articles)
+        upload_ok = True
 
         logger.info(
             "RSS backend upload completed: %s",
             result
         )
+        print(
+            f"[RSS SUCCESS] Upload completed: "
+            f"received={result.get('received', 0)}, "
+            f"inserted={result.get('inserted', 0)}, "
+            f"skipped={result.get('skipped', 0)}"
+        )
 
-    except Exception:
+    except Exception as error:
         logger.exception(
             "RSS backend upload failed. "
             "Local data remains saved."
         )
+        print(f"[RSS FAILED] Upload failed: {error}")
+
+    return {
+        "collection_ok": failed_sources == 0,
+        "upload_ok": upload_ok,
+        "records": len(all_news)
+    }
 
 
 def run_github_collection():
@@ -221,6 +243,7 @@ def run_github_collection():
     ]
 
     all_repositories = []
+    failed_topics = 0
 
     for topic in github_topics:
 
@@ -233,6 +256,7 @@ def run_github_collection():
             all_repositories.extend(repositories)
 
         except Exception:
+            failed_topics += 1
             logger.exception(
                 "GitHub collection failed for topic: %s",
                 topic
@@ -263,19 +287,35 @@ def run_github_collection():
         if repository.get("name") and repository.get("url")
     ]
 
+    print(f"\n[GitHub UPLOAD] Starting upload of {len(explore_items)} repositories to backend...")
+    upload_ok = False
     try:
         result = send_explore_items(explore_items)
+        upload_ok = True
 
         logger.info(
             "GitHub backend upload completed: %s",
             result
         )
+        print(
+            f"[GitHub SUCCESS] Upload completed: "
+            f"received={result.get('received', 0)}, "
+            f"inserted={result.get('inserted', 0)}, "
+            f"skipped={result.get('skipped', 0)}"
+        )
 
-    except Exception:
+    except Exception as error:
         logger.exception(
             "GitHub backend upload failed. "
             "Local data remains saved."
         )
+        print(f"[GitHub FAILED] Upload failed: {error}")
+
+    return {
+        "collection_ok": failed_topics == 0,
+        "upload_ok": upload_ok,
+        "records": len(all_repositories)
+    }
 
 
 def run_huggingface_collection():
@@ -291,6 +331,7 @@ def run_huggingface_collection():
     ]
 
     all_models = []
+    failed_tasks = 0
 
     for task in huggingface_tasks:
 
@@ -303,6 +344,7 @@ def run_huggingface_collection():
             all_models.extend(models)
 
         except Exception:
+            failed_tasks += 1
             logger.exception(
                 "Hugging Face collection failed for task: %s",
                 task
@@ -331,19 +373,35 @@ def run_huggingface_collection():
         if model.get("model_id") and model.get("url")
     ]
 
+    print(f"\n[Hugging Face UPLOAD] Starting upload of {len(explore_items)} models to backend...")
+    upload_ok = False
     try:
         result = send_explore_items(explore_items)
+        upload_ok = True
 
         logger.info(
             "Hugging Face backend upload completed: %s",
             result
         )
+        print(
+            f"[Hugging Face SUCCESS] Upload completed: "
+            f"received={result.get('received', 0)}, "
+            f"inserted={result.get('inserted', 0)}, "
+            f"skipped={result.get('skipped', 0)}"
+        )
 
-    except Exception:
+    except Exception as error:
         logger.exception(
             "Hugging Face backend upload failed. "
             "Local data remains saved."
         )
+        print(f"[Hugging Face FAILED] Upload failed: {error}")
+
+    return {
+        "collection_ok": failed_tasks == 0,
+        "upload_ok": upload_ok,
+        "records": len(all_models)
+    }
 
 
 def run_arxiv_collection():
@@ -355,7 +413,11 @@ def run_arxiv_collection():
 
     except Exception:
         logger.exception("arXiv collection failed")
-        return
+        return {
+            "collection_ok": False,
+            "upload_ok": False,
+            "records": 0
+        }
 
     all_papers = remove_duplicate_papers(all_papers)
 
@@ -380,19 +442,35 @@ def run_arxiv_collection():
         if paper.get("title") and paper.get("url")
     ]
 
+    print(f"\n[arXiv UPLOAD] Starting upload of {len(explore_items)} papers to backend...")
+    upload_ok = False
     try:
         result = send_explore_items(explore_items)
+        upload_ok = True
 
         logger.info(
             "arXiv backend upload completed: %s",
             result
         )
+        print(
+            f"[arXiv SUCCESS] Upload completed: "
+            f"received={result.get('received', 0)}, "
+            f"inserted={result.get('inserted', 0)}, "
+            f"skipped={result.get('skipped', 0)}"
+        )
 
-    except Exception:
+    except Exception as error:
         logger.exception(
             "arXiv backend upload failed. "
             "Local data remains saved."
         )
+        print(f"[arXiv FAILED] Upload failed: {error}")
+
+    return {
+        "collection_ok": True,
+        "upload_ok": upload_ok,
+        "records": len(all_papers)
+    }
 
 
 def run_all_collectors():
