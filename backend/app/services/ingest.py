@@ -1,6 +1,4 @@
 import hashlib
-import html
-import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,15 +6,9 @@ from sqlalchemy.orm import Session
 from app.models import Article, ExploreItem, Source, Topic
 from app.schemas.ingest import ArticleIn, ExploreItemIn
 from app.services.topic_matcher import match_topic
+from pipeline.preprocessing import clean_text
 
 SUMMARY_LIMIT = 400
-
-
-def clean_text(raw: str | None) -> str:
-    """Remove HTML tags and extra spaces."""
-    text = re.sub(r"<[^>]+>", " ", raw or "")
-    text = html.unescape(text)
-    return re.sub(r"\s+", " ", text).strip()
 
 
 def short_summary(text: str) -> str | None:
