@@ -71,6 +71,8 @@ def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray, relevant_mask: np.nd
         "macro_f1": round(float(f1_score(yt_rel, yp_rel, average="macro", zero_division=0)), 4),
         "weighted_f1": round(float(f1_score(yt_rel, yp_rel, average="weighted", zero_division=0)), 4),
         "hamming_loss_relevant": round(float(hamming_loss(yt_rel, yp_rel)), 4),
+        "exact_match_accuracy": round(float(np.mean(np.all(yt_rel == yp_rel, axis=1))), 4),
+        "hamming_accuracy": round(float(1.0 - hamming_loss(yt_rel, yp_rel)), 4),
         "coverage_relevant": round(coverage, 4),
         "negative_fp_count": neg_fp,
         "negative_total": neg_total,
@@ -162,6 +164,7 @@ def main() -> None:
 
     hybrid_metrics = compute_metrics(y_true, hybrid_yp, relevant_mask, negative_mask)
     print("Hybrid:", hybrid_metrics)
+    
 
     # Detailed per-category report at best operating points
     best_base_yp = (base_probs >= 0.5).astype(int)
